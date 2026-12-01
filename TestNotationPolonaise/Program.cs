@@ -1,5 +1,9 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.Remoting.Messaging;
+using System.Text;
 
 namespace TestNotationPolonaise
 {
@@ -24,118 +28,167 @@ namespace TestNotationPolonaise
             return reponse;
         }
 
-        static double ToDouble(string str)
-        {
-            double resultat = 0;
-            try
-            {
-                resultat = double.Parse(str);
-            }
-            catch
-            {
-                resultat = double.NaN;
-            }
-            return resultat;
-        }
-
-        static bool OpérateurValide(string operateur)
-        {
-            string[] ops = new[] { "/", "+", "-", "*" };
-            return ops.Contains(operateur);
-        }
-
-        static void RemoveKey(string[] vec, int k)
-        {
-            for (int j = k; j < vec.Length - 1; j++)
-            {
-                vec[j] = vec[j + 1];
-            }
-        }
-
-        static void debug(string msg)
-        {
-            Console.WriteLine("Debug: " + msg);
-        }
-
-        static double Calculer(string operateur, double nb1, double nb2)
-        {
-            if (double.IsNaN(nb1) || double.IsNaN(nb2) || (!OpérateurValide(operateur))) // le calcul est faux dans ce cas on retourne nan
-            {
-                debug(nb1+", "+nb2 + ", " + operateur);
-                return double.NaN;
-            }
-
-            if (operateur == "+")
-            {
-                return nb1 + nb2;
-            }
-            else if (operateur == "-")
-            {
-                return nb1 - nb2;
-            }
-            else if (operateur == "*")
-            {
-                return nb1 * nb2;
-            }
-            else // théoriquement si on se retrouve là alors l'opérateur est forcément "/" car on a check si il était correct au dessus
-            {
-                return nb1 / nb2;
-            }
-        }
-
 
         static double Polonaise(string formule)
         {
-            string[] calcul = formule.Split(' '); // je découpe ma formule en tableau
-            bool finished = false; // deviens true si j'ai fini d'itérer dans mon tableau
+            //fonctions utiles
+            double ToDouble(string str)
+            {
+                double resultat = 0;
+                try
+                {
+                    resultat = double.Parse(str);
+                }
+                catch
+                {
+                    resultat = double.NaN;
+                }
+                return resultat;
+            }
 
-            double résultatFinale = double.NaN; // résultat final
+            double ToPositiveInt(string str)
+            {
+                double resultat = 0;
+                try
+                {
+                    resultat = int.Parse(str);
+                    if (resultat < 0)
+                    {
+                        throw new Exception();
+                    }
+                }
+                catch
+                {
+                    resultat = double.NaN;
+                }
+                return resultat;
+            }
+
+            bool OpérateurValide(string operateur)
+            {
+                return (new[] { "/", "+", "-", "*" }).Contains(operateur);
+            }
+
+            void RemoveKey(string[] vec, int k)
+            {
+                for (int j = k; j < vec.Length - 1; j++)
+                {
+                    vec[j] = vec[j + 1];
+                }
+                vec[vec.Length - 1] = null;
+            }
+
+            double Calculer(string operateur, double nb1, double nb2)
+            {
+                if (double.IsNaN(nb1) || double.IsNaN(nb2) || (!OpérateurValide(operateur))) // le calcul est faux dans ce cas on retourne nan
+                {
+                    return double.NaN;
+                }
+
+                if (operateur == "+")
+                {
+                    return nb1 + nb2;
+                }
+                else if (operateur == "-")
+                {
+                    return nb1 - nb2;
+                }
+                else if (operateur == "*")
+                {
+                    return nb1 * nb2;
+                }
+                else // théoriquement si on se retrouve là alors l'opérateur est forcément "/" car on a check si il était correct au dessus
+                {
+                    return nb2!=0? nb1/nb2 : double.NaN;
+                }
+            }
+
+            string[] calcul = formule.Split(' '); // je découpe ma formule en tableau
+
+            // met tout les éléments qui sont pas des opérateurs et pas des nombres entier positif à NaN
+            for (int i = 0; i<calcul.Length; i++)
+            {
+                string élément = calcul[i];
+                if (!OpérateurValide(élément) && double.IsNaN(ToPositiveInt(élément)))
+                {
+                    return double.NaN;
+                }
+            }
+
+            if (calcul.Length == 1) {
+                return ToDouble(calcul[0]);
+            }
+            else if (calcul.Length == 2)
+            {
+                return double.NaN;
+            }
 
             bool resteOperateurs() // fonction qui check si il reste des opérateurs dans le tableau
             {
                 return calcul.Contains("+") || calcul.Contains("-") || calcul.Contains("*") || calcul.Contains("/");
             }
 
-            do
+            bool peutItérer(int i)
+            {
+                return i < (calcul.Length - 2) && calcul[i+1] != null && calcul[i + 2]!= null ? true : false;
+            }
+
+            int realLength()
+            {
+                int reste = 0;
+                foreach (var élement in calcul)
+                {
+                    if (élement == null) {continue;}
+                    reste += 1;
+                }
+                return reste;
+            }
+
+            while (true)
             {
                 int NbDeCalculEffectué = 0;
-                for (int i = 0; i <calcul.Length-2; i++)
+                for (int i = 0; peutItérer(i); i++)
                 {
-                    if (!resteOperateurs()){
-                        finished = true;
-                        break;
-                    }
-                    
+
+                    // on prend 3 cases pour un éventuel calcul
                     string operateur = calcul[i];
                     double nb1 = ToDouble(calcul[i + 1]);
                     double nb2 = ToDouble(calcul[i + 2]);
 
-                    if (!OpérateurValide(operateur) || double.IsNaN(nb1+nb2))
+                    // plus rien à calculer
+                    if (!resteOperateurs())
+                    {
+                        break;
+                    }
+
+                    // si un des trois n'est pas valid alors on continue l'itération
+                    if (!OpérateurValide(operateur) || double.IsNaN(nb1) || double.IsNaN(nb2))
                     {
                         continue;
                     }
 
                     double résultat = Calculer(operateur, nb1, nb2);
 
+                    // si le résultat est NaN alors la formule n'est pas bonne et on return directement
                     if (double.IsNaN(résultat))
                     {
                         return double.NaN;
                     }
 
+                    // dans le tableau l'opérateur deviens le résultat et on supprime les deux nombres à coté
                     calcul[i] = résultat.ToString();
                     RemoveKey(calcul, i + 2);
                     RemoveKey(calcul, i + 1);
                     NbDeCalculEffectué++;
+                }
 
-                    if (i >= calcul.Length - 3)
-                    {
-                        finished = NbDeCalculEffectué == 0 ? true : false;
-                        résultatFinale = résultat;
-                    }
+                //aucun calcul éffectué et plus d'opérateurs alors je peux break
+                if (NbDeCalculEffectué == 0 || !resteOperateurs())
+                {
+                    break;
                 }
             }
-            while (!finished);
-            return !double.IsNaN(résultatFinale)? résultatFinale : double.Parse(calcul[0]);
+            return realLength() == 1? ToDouble(calcul[0]) : double.NaN;
         }
 
         /// <summary>
